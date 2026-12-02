@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Gesture Reactions for Meet",
+  "version": "0.1.0",
+  "description": "Hold a hand gesture on camera to send the matching Google Meet reaction and animate your video. Detection runs on your computer.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": ["https://meet.google.com/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Gesture Reactions for Meet",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["page/camera.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["shared/gestures.js", "content/gestures.js", "content/meet.js", "content/content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["vendor/mediapipe/*", "vendor/models/*"],
+      "matches": ["https://meet.google.com/*"]
+    }
+  ]
+}

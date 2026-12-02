@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gesture Reactions</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <img class="logo" src="../icons/icon48.png" alt="" width="28" height="28">
+    <div class="title">
+      <h1>Gesture Reactions</h1>
+      <p class="status" id="status" data-state="idle" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span><span id="status-text">Checking this tab…</span>
+      </p>
+    </div>
+    <input type="checkbox" id="enabled" class="switch" role="switch" aria-label="Gesture reactions on or off">
+  </header>
+
+  <p class="hint" id="hint" hidden></p>
+
+  <section class="options" id="options" aria-label="Options">
+    <label class="row">
+      <span class="row-text"><strong>Send Meet reaction</strong><small>Clicks the matching emoji in Meet's reaction bar</small></span>
+      <input type="checkbox" id="sendReactions" class="switch" role="switch">
+    </label>
+    <label class="row">
+      <span class="row-text"><strong>Animate my video</strong><small>Everyone in the call sees it</small></span>
+      <input type="checkbox" id="animate" class="switch" role="switch">
+    </label>
+  </section>
+
+  <section class="gestures" aria-labelledby="gestures-title">
+    <h2 id="gestures-title">Hold a gesture for half a second</h2>
+    <table>
+      <thead><tr><th scope="col">Gesture</th><th scope="col">Sends in Meet</th></tr></thead>
+      <tbody id="gesture-rows"></tbody>
+    </table>
+  </section>
+
+  <footer class="foot">Detection runs on this computer. Nothing is uploaded.</footer>
+
+  <script src="../shared/gestures.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

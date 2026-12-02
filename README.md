@@ -1,0 +1,137 @@
+# Gesture Reactions for Meet
+
+A Chrome extension for Google Meet. Hold a hand gesture in front of your camera for half a second and:
+
+1. it clicks the matching reaction in Meet's reaction bar, so everyone sees Meet's own floating emoji, and
+2. it plays an emoji animation inside your camera video, which everyone in the call sees too.
+
+Gesture detection runs on your computer with Google's MediaPipe gesture model, which is bundled in the
+extension. No API key, no server, nothing uploaded.
+
+<img src="docs/popup.png" alt="The extension's popup: an on/off switch, Send Meet reaction and Animate my video switches, and the gesture table" width="340">
+
+## Install (about a minute)
+
+The extension isn't in the Chrome Web Store, so you add it from a zip:
+
+1. Download **`meet-gesture-reactions-v0.1.0.zip`** from the
+   [latest release](https://github.com/geekofycoder/meet-gesture-reactions/releases/latest).
+2. Unzip it. You get a folder called `meet-gesture-reactions`. Keep it somewhere permanent, like Documents:
+   Chrome loads the extension from this folder every time it starts.
+3. In Chrome, open `chrome://extensions`.
+4. Turn on **Developer mode** (switch at the top right).
+5. Click **Load unpacked** and select the `meet-gesture-reactions` folder (the one with `manifest.json` inside).
+6. Pin it: click the puzzle icon in the toolbar, then the pin next to **Gesture Reactions for Meet**.
+7. Reload any Meet tab that was already open.
+
+Works in Chrome, and in Edge, Brave or Arc (their extension pages have the same **Load unpacked** button).
+
+### Update to a new version
+
+Download the new zip, replace the old `meet-gesture-reactions` folder with the new one, then click the reload
+arrow on the extension in `chrome://extensions` and reload your Meet tab. Your settings are kept.
+
+### Remove
+
+Click **Remove** on the extension in `chrome://extensions`, then delete the folder.
+
+## Use
+
+1. Join a Meet call with your camera on. A note at the top of the window says
+   "Gesture reactions are on" once the gesture model has loaded (a second or two).
+2. Hold a gesture from the table for about half a second.
+3. The emoji animation plays in your video, and the reaction goes out in Meet.
+4. Lower your hand before repeating a gesture. The same gesture can fire once every 3 seconds.
+
+Before you join (in Meet's waiting room), gestures only animate your preview, so you can practise there.
+
+| Gesture | Sends in Meet | Animation in your video |
+|---|---|---|
+| 👍 Thumbs up | 👍 | A big 👍 springs up over your hand, small ones float up |
+| 👎 Thumbs down | 👎 | A 👎 drops in from the top and bounces |
+| ✌️ Victory | 🎉 | ✌️ plus confetti from both corners |
+| 🙌 Both hands up (open palms, raised high) | 🎉 | A big confetti burst plus 🙌 |
+| 🫶 Heart hands (thumbs together below, index fingers together above) | 💖 | Hearts float up |
+| 👌 Perfect (thumb and index touching, other fingers straight) | Nothing (Meet's bar has no 👌) | 👌 with sparkles |
+| 🤟 Rock on (thumb, index and pinky out; middle and ring fingers down) | 👏 | 🤟 plus 👏 bursting outward |
+
+A single raised open palm does nothing here, because Meet has its own raise-hand gesture.
+
+The toolbar popup has three switches: on/off, **Send Meet reaction**, and **Animate my video**. It also shows
+whether the Meet tab is connected, whether the camera is on, and the last gesture seen.
+
+## How it works
+
+```
+camera ─▶ page/camera.js (runs inside Meet's page)
+            ├─ every frame ─▶ Meet  (emojis drawn on the frame while an animation plays)
+            └─ up to 10 small frames a second ─▶ content/content.js (extension's own sandbox)
+                                               ├─ MediaPipe gesture model ─▶ gesture held 0.5 s?
+                                               ├─ "play 👍 animation" ─▶ page/camera.js
+                                               └─ clicks 👍 in Meet's reaction bar
+```
+
+- `page/camera.js` wraps the browser's camera call (`getUserMedia`) before Meet's code loads. Meet then gets
+  the extension's copy of your camera track. Frames pass straight through unless an animation is playing.
+- `content/content.js` runs the model in the extension's isolated world. Meet's security policy blocks the
+  way MediaPipe normally loads itself, so the extension loads MediaPipe's WebAssembly directly.
+- `content/meet.js` finds Meet's reaction buttons by their emoji (`aria-label="👍"`), which doesn't change
+  with Meet's language. If the reaction bar is closed, it opens it, clicks, and closes it again.
+- `content/gestures.js` turns the model's output into gestures. The model recognises 👍 👎 ✌️ 🤟 by itself. 👌,
+  🫶 and 🙌 are worked out from the positions of the finger joints.
+
+## Privacy
+
+- Video frames are processed in the browser tab and never leave your computer except as your normal Meet video.
+- MediaPipe 1.x normally sends usage statistics (timings, not images) to `odml.pa.googleapis.com` once a
+  minute, using `fetch`. The extension replaces `fetch` inside its own scripts (never Meet's) with a version
+  that only reaches the extension's bundled files, so those statistics are never sent. MediaPipe loads its
+  model and code through the same `fetch`, which is how this was checked.
+- The extension can only run on `meet.google.com`. It stores just the three switch settings.
+
+## If something goes wrong
+
+- **Popup says "Reload this Meet tab"**: the tab was open before the extension was installed. Reload it.
+- **Popup says "Waiting for your camera" while your camera is on**: the camera was turned on while the
+  extension was off. Turn the camera off and on in Meet.
+- **"Couldn't find Meet's reaction button"**: reactions may be turned off for this call by the host or your
+  admin, or Meet has changed its layout. Open the reaction bar yourself (smiley button) and leave it open.
+- **Gestures fire by accident**: turn off **Send Meet reaction** and keep only the animations, or turn the
+  extension off from the popup.
+- **Two animations at once on a Mac**: macOS has its own gesture reactions (Control Center → Video Effects →
+  Reactions). Turn one of them off.
+- Meet's background blur and virtual backgrounds work on top of this video, so they may blur or hide
+  emojis drawn over the background area.
+
+## Limits
+
+- Chrome and Chromium-based browsers on desktop only (it needs MediaStreamTrackProcessor). Not Firefox,
+  Safari or the Meet mobile app.
+- Tested against a local copy of Meet's reaction bar under Meet's real security headers, not in a live
+  Meet call. Meet's markup changes without notice, so the reaction click is the part most likely to need a fix.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `manifest.json` | Extension manifest (Manifest V3) |
+| `page/camera.js` | Camera wrapper and animations; runs inside Meet's page |
+| `content/content.js` | Loads the model, runs detection, sends reactions, on-page notices |
+| `content/gestures.js` | Gesture rules, the half-second hold and the repeat limits |
+| `content/meet.js` | Finds and clicks Meet's reaction buttons |
+| `shared/gestures.js` | The gesture table, shared by the popup and the content scripts |
+| `popup/` | The toolbar popup |
+| `vendor/` | MediaPipe 1.2.3 (Apache 2.0) and the gesture model (about 22 MB) |
+| `scripts/package.sh` | Builds the release zip in `dist/` |
+| `scripts/update-vendor.sh` | Re-downloads MediaPipe and the model |
+
+## Making a release
+
+1. Raise `version` in `manifest.json`.
+2. Run `scripts/package.sh`. It writes `dist/meet-gesture-reactions-v<version>.zip`.
+3. Create a GitHub release tagged `v<version>` and attach that zip.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). The bundled MediaPipe files are Google's, under Apache 2.0; see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
