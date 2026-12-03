@@ -17,8 +17,9 @@ var GestureReactionsCore = (() => {
   const IDLE_DELAY_MS = 130;
 
   // vendorUrl: address of the vendor/ folder, ending in "/". settings: saved switch values.
+  // importModule: how to load MediaPipe's JavaScript modules (the bookmarklet needs its own way; see main.js).
   // Returns { update(settings), status() }.
-  function start({ vendorUrl, settings: initial = {} }) {
+  function start({ vendorUrl, settings: initial = {}, importModule = (url) => import(url) }) {
     const BY_ID = new Map(GESTURE_REACTIONS.gestures.map((g) => [g.id, g]));
     const settings = { ...GESTURE_REACTIONS.defaults, ...initial };
     const state = { cameraOn: false, model: "idle", modelError: "", last: null, problem: null };
@@ -103,8 +104,8 @@ var GestureReactionsCore = (() => {
     // blocks (and which, in the extension, would land in the wrong world). Import the glue here instead,
     // and give MediaPipe an empty loader path so it uses this copy.
     async function createRecognizer() {
-      if (!factory) factory = (await import(vendorUrl + "mediapipe/vision_wasm_module_internal.js")).default;
-      const { GestureRecognizer } = await import(vendorUrl + "mediapipe/vision_bundle.mjs");
+      if (!factory) factory = (await importModule(vendorUrl + "mediapipe/vision_wasm_module_internal.js")).default;
+      const { GestureRecognizer } = await importModule(vendorUrl + "mediapipe/vision_bundle.mjs");
       const fileset = { wasmLoaderPath: "", wasmBinaryPath: vendorUrl + "mediapipe/vision_wasm_module_internal.wasm" };
       const options = (d) => ({
         baseOptions: { modelAssetPath: vendorUrl + "models/gesture_recognizer.task", delegate: d },

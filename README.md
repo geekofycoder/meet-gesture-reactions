@@ -77,11 +77,16 @@ started from a bookmark instead of installed.
    opened the camera, so this lets it see the camera.
 4. Hold a gesture for half a second.
 
+If you added the bookmark before 3 December 2026, delete it and drag the button again: Meet blocks the
+first version's way of loading.
+
 Differences from the extension:
 
 - Click the bookmark again after every page reload or new meeting.
-- The code and the 22 MB model load from GitHub Pages (the browser caches them after the first time), so the
-  office network has to allow `geekofycoder.github.io`. Detection still runs on your computer.
+- The code and the 22 MB model download from GitHub Pages (the browser caches them after the first time), so
+  the office network has to allow `geekofycoder.github.io`. Meet only runs scripts from Google's servers, so the
+  bookmark downloads its code as text and runs it from a local `blob:` address. Detection still runs on your
+  computer.
 - The code runs inside Meet's own page, so only MediaPipe's statistics address (`odml.pa.googleapis.com`) is
   blocked, rather than all network access as in the extension.
 - Settings are saved in the browser's storage for meet.google.com.

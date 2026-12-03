@@ -118,6 +118,7 @@
       </a>
       <p class="drag">Drag this button onto your bookmarks bar.</p>
       <p>Don't see the bookmarks bar? Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac).</p>
+      <p>Added it before 3 December 2026? Delete the old bookmark and drag this one again. The old one is blocked by Meet.</p>
       <p class="nudge" id="nudge" hidden>Drag the button to your bookmarks bar instead of clicking it. Then click the bookmark while you're in a Meet call.</p>
     </section>
 
@@ -164,16 +165,20 @@
 
   <script src="shared/gestures.js"></script>
   <script>
-    // The bookmark is a tiny loader: on meet.google.com it adds bookmarklet/gesture-reactions.js from this
-    // same site. Meet requires Trusted Types, so the script address goes through a named policy.
+    // The bookmark is a tiny loader. Meet only runs scripts from Google's servers or from blob: addresses, but
+    // it doesn't limit downloads. So on meet.google.com the loader downloads bookmarklet/gesture-reactions.js
+    // from this site as text and runs it from a blob: address. Meet also requires Trusted Types, so that
+    // address goes through a named policy. data-base tells the script where the rest of its files are.
     const BASE = new URL("./", location.href).href;
-    const loader = `(()=>{const b=${JSON.stringify(BASE)};` +
+    const loader = `void(async()=>{const b=${JSON.stringify(BASE)};` +
       `if(location.hostname!=="meet.google.com"){alert("Open a Google Meet call first, then click this bookmark.");return}` +
       `if(window.__gestureReactions){window.__gestureReactions.show();return}` +
-      `let u=b+"bookmarklet/gesture-reactions.js";` +
+      `let t;try{const r=await fetch(b+"bookmarklet/gesture-reactions.js");if(!r.ok)throw Error("HTTP "+r.status);t=await r.text()}` +
+      `catch(e){alert("Gesture Reactions couldn't download from "+b+" ("+e.message+"). Your network may block this site.");return}` +
+      `let u=URL.createObjectURL(new Blob([t],{type:"text/javascript"}));` +
       `try{if(window.trustedTypes)u=trustedTypes.createPolicy("gesture-reactions-loader",{createScriptURL:x=>x}).createScriptURL(u)}catch(e){}` +
-      `const s=document.createElement("script");s.src=u;` +
-      `s.onerror=()=>alert("Gesture Reactions couldn't load from "+b+". Your network may block this site.");` +
+      `const s=document.createElement("script");s.dataset.base=b;s.src=u;` +
+      `s.onerror=()=>alert("Gesture Reactions downloaded, but Meet's security settings stopped it from running.");` +
       `document.head.append(s)})()`;
     const code = "javascript:" + encodeURIComponent(loader);
 

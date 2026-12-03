@@ -21,7 +21,8 @@ var GestureReactionsBookmarklet = (() => {
       alert("The Gesture Reactions extension is already running in this tab, so the bookmark isn't needed.");
       return false;
     }
-    base = new URL("../", document.currentScript?.src || location.href).href;
+    // The bookmark runs this file from a blob: address (see index.html), so it passes the site's address along.
+    base = document.currentScript?.dataset.base || new URL("../", document.currentScript?.src || location.href).href;
     Object.defineProperty(window, "__gestureReactions", { value: Object.freeze({ show: () => panel?.setOpen(true) }) });
     return true;
   }
@@ -29,8 +30,22 @@ var GestureReactionsBookmarklet = (() => {
   function start() {
     blockMediaPipeStats();
     const settings = { ...GESTURE_REACTIONS.defaults, ...read(SETTINGS_KEY, {}) };
-    const core = GestureReactionsCore.start({ vendorUrl: base + "vendor/", settings });
+    const core = GestureReactionsCore.start({ vendorUrl: base + "vendor/", settings, importModule: importViaBlob });
     panel = createPanel(core, settings);
+  }
+
+  // Meet only runs scripts from Google's own servers or from blob: and data: addresses, but it doesn't limit
+  // downloads. So MediaPipe's modules are downloaded as text and run from a blob: address. (The .wasm file and
+  // the model are plain downloads, which Meet allows as they are.)
+  async function importViaBlob(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Couldn't download ${url} (HTTP ${response.status})`);
+    const blobUrl = URL.createObjectURL(new Blob([await response.text()], { type: "text/javascript" }));
+    try {
+      return await import(blobUrl);
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
   }
 
   // MediaPipe 1.x posts usage statistics (timings, not images) to odml.pa.googleapis.com every minute. This
