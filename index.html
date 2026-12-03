@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gesture Reactions for Meet</title>
+  <meta name="description" content="Hold a hand gesture in Google Meet to send the matching reaction and animate your video. Works as a bookmark: no install, no developer mode.">
+  <link rel="icon" href="icons/icon32.png">
+  <style>
+    :root {
+      --bg: #fbfafd;
+      --surface: #ffffff;
+      --surface-2: #f3f1f9;
+      --ink: #1d1b26;
+      --muted: #5f5b6e;
+      --line: #e4e1ee;
+      --accent: #5b45d6;
+      --accent-hover: #4c38bd;
+      --accent-soft: #efecfd;
+      --ok-soft: #e6f4ec;
+      --ok: #1f6b45;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color-scheme: light;
+      accent-color: var(--accent);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16151b;
+        --surface: #1f1e25;
+        --surface-2: #2a2932;
+        --ink: #ecebf2;
+        --muted: #aba7b9;
+        --line: #36333f;
+        --accent: #a594ff;
+        --accent-hover: #b8aaff;
+        --accent-soft: #2e2a45;
+        --ok-soft: #1d3329;
+        --ok: #8fe0b6;
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.6 var(--font); }
+    ::selection { background: var(--accent-soft); color: var(--ink); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { color: var(--accent-hover); }
+    main { max-width: 680px; margin: 0 auto; padding: 56px 20px 72px; }
+
+    header { display: flex; align-items: center; gap: 14px; }
+    header img { border-radius: 10px; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 4.5vw, 2.2rem); line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+    .lead { margin: 18px 0 0; font-size: 1.1rem; color: var(--muted); max-width: 58ch; }
+    h2 { margin: 48px 0 12px; font-size: 1.2rem; letter-spacing: -0.01em; }
+
+    .install {
+      margin-top: 32px; padding: 28px 24px; border-radius: 16px; text-align: center;
+      background: var(--surface); border: 1px solid var(--line);
+      box-shadow: 0 1px 2px rgba(20, 16, 40, 0.05), 0 8px 24px rgba(20, 16, 40, 0.06);
+    }
+    .bookmarklet {
+      display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px;
+      background: var(--accent); color: #fff; font-weight: 650; font-size: 1.05rem; text-decoration: none;
+      cursor: grab; box-shadow: 0 4px 14px rgba(91, 69, 214, 0.35);
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease-out;
+    }
+    @media (prefers-color-scheme: dark) { .bookmarklet { color: #17132e; } }
+    .bookmarklet:hover { background: var(--accent-hover); color: #fff; transform: translateY(-1px); }
+    @media (prefers-color-scheme: dark) { .bookmarklet:hover { color: #17132e; } }
+    .bookmarklet:active { cursor: grabbing; transform: scale(0.98); }
+    .bookmarklet svg { width: 20px; height: 20px; fill: currentColor; }
+    .install p { margin: 14px 0 0; color: var(--muted); }
+    .install .drag { color: var(--ink); font-weight: 600; }
+    kbd { font: 0.85em ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); }
+    .nudge { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font-size: 0.95rem; }
+
+    ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+    ol.steps li { position: relative; padding: 0 0 14px 44px; counter-increment: step; }
+    ol.steps li::before {
+      content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+      display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 0.9rem;
+    }
+    ol.steps strong { font-weight: 600; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.97rem; }
+    th { text-align: left; font-size: 0.8rem; font-weight: 600; color: var(--muted); padding: 0 10px 6px; }
+    td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+    td.e { width: 2.2em; font-size: 1.2rem; line-height: 1.3; }
+    td.m { white-space: nowrap; font-size: 1.2rem; line-height: 1.3; }
+    td.m.none { color: var(--muted); font-size: 0.97rem; }
+
+    details { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    summary { cursor: pointer; padding: 12px 16px; font-weight: 600; }
+    details > div { padding: 0 16px 16px; }
+    details ol { margin: 0; padding-left: 1.3em; }
+    .copy { margin-top: 12px; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
+    .copy:hover { border-color: var(--accent); }
+
+    ul.notes { margin: 0; padding-left: 1.2em; }
+    ul.notes li { margin-bottom: 8px; }
+    footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon48.png" alt="" width="44" height="44">
+      <h1>Gesture Reactions for Meet</h1>
+    </header>
+    <p class="lead">Hold a hand gesture in front of your camera in Google Meet. It sends the matching Meet reaction and plays an emoji animation in your video. It works as a bookmark, so there's nothing to install and no developer mode.</p>
+
+    <section class="install" aria-label="Get the bookmark">
+      <a class="bookmarklet" id="bookmarklet" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 5 12 11l6 1.5-6 1.5-1.5 6L9 14l-6-1.5L9 11z"/><path d="M18 2.5l.75 2.25L21 5.5l-2.25.75L18 8.5l-.75-2.25L15 5.5l2.25-.75z"/></svg>
+        Gesture Reactions
+      </a>
+      <p class="drag">Drag this button onto your bookmarks bar.</p>
+      <p>Don't see the bookmarks bar? Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac).</p>
+      <p class="nudge" id="nudge" hidden>Drag the button to your bookmarks bar instead of clicking it. Then click the bookmark while you're in a Meet call.</p>
+    </section>
+
+    <h2>Each meeting</h2>
+    <ol class="steps">
+      <li><strong>Open your Meet call</strong> and click the <strong>Gesture Reactions</strong> bookmark. A small panel appears at the top left of Meet.</li>
+      <li><strong>Turn your camera off and on once</strong> with Meet's camera button. The panel reminds you until it can see the camera.</li>
+      <li><strong>Hold a gesture for half a second.</strong> The animation plays in your video and the reaction goes out in Meet. Lower your hand before repeating it.</li>
+    </ol>
+
+    <h2>Gestures</h2>
+    <table>
+      <thead><tr><th colspan="2">Gesture</th><th>Sends in Meet</th></tr></thead>
+      <tbody id="gestures"></tbody>
+    </table>
+
+    <details>
+      <summary>Can't drag the button?</summary>
+      <div>
+        <ol>
+          <li>Click <strong>Copy bookmark code</strong> below.</li>
+          <li>Right-click the bookmarks bar and choose <strong>Add page…</strong> (Chrome) or <strong>Add favorite</strong> (Edge).</li>
+          <li>Name it <strong>Gesture Reactions</strong> and paste the code into the <strong>URL</strong> box. Save.</li>
+        </ol>
+        <button class="copy" id="copy" type="button">Copy bookmark code</button>
+      </div>
+    </details>
+
+    <h2>Good to know</h2>
+    <ul class="notes">
+      <li>The bookmark works until the page reloads, so click it again in each new meeting.</li>
+      <li>The first time, it downloads Google's MediaPipe gesture model (about 22 MB) from this site. After that the browser keeps a copy.</li>
+      <li>Detection runs on your computer. No video or images are uploaded, and MediaPipe's usage statistics are blocked.</li>
+      <li>The panel's switches turn it off, or turn off just the Meet reaction or just the animation.</li>
+      <li>On a Mac, macOS has its own gesture reactions (Control Center → Video Effects → Reactions). Turn one of them off to avoid two animations.</li>
+      <li>Meet's background blur or virtual backgrounds can hide emojis drawn over the background.</li>
+      <li>If your company allows extensions, the <a href="https://github.com/geekofycoder/meet-gesture-reactions#install-about-a-minute">Chrome extension</a> does the same thing without clicking a bookmark each time.</li>
+    </ul>
+
+    <footer>
+      Open source under the MIT license · <a href="https://github.com/geekofycoder/meet-gesture-reactions">Source on GitHub</a> · Uses Google's <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer">MediaPipe</a> (Apache 2.0)
+    </footer>
+  </main>
+
+  <script src="shared/gestures.js"></script>
+  <script>
+    // The bookmark is a tiny loader: on meet.google.com it adds bookmarklet/gesture-reactions.js from this
+    // same site. Meet requires Trusted Types, so the script address goes through a named policy.
+    const BASE = new URL("./", location.href).href;
+    const loader = `(()=>{const b=${JSON.stringify(BASE)};` +
+      `if(location.hostname!=="meet.google.com"){alert("Open a Google Meet call first, then click this bookmark.");return}` +
+      `if(window.__gestureReactions){window.__gestureReactions.show();return}` +
+      `let u=b+"bookmarklet/gesture-reactions.js";` +
+      `try{if(window.trustedTypes)u=trustedTypes.createPolicy("gesture-reactions-loader",{createScriptURL:x=>x}).createScriptURL(u)}catch(e){}` +
+      `const s=document.createElement("script");s.src=u;` +
+      `s.onerror=()=>alert("Gesture Reactions couldn't load from "+b+". Your network may block this site.");` +
+      `document.head.append(s)})()`;
+    const code = "javascript:" + encodeURIComponent(loader);
+
+    const link = document.getElementById("bookmarklet");
+    link.href = code;
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      document.getElementById("nudge").hidden = false;
+    });
+
+    document.getElementById("copy").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText(code);
+        button.textContent = "Copied. Paste it into the bookmark's URL box";
+      } catch {
+        button.textContent = "Couldn't copy. Drag the button instead";
+      }
+    });
+
+    const rows = document.getElementById("gestures");
+    for (const g of GESTURE_REACTIONS.gestures) {
+      const tr = document.createElement("tr");
+      const e = Object.assign(document.createElement("td"), { className: "e", textContent: g.emoji });
+      const n = Object.assign(document.createElement("td"), { textContent: g.name });
+      const m = Object.assign(document.createElement("td"), { className: g.meet ? "m" : "m none", textContent: g.meet || "Animation only" });
+      tr.append(e, n, m);
+      rows.append(tr);
+    }
+  </script>
+</body>
+</html>

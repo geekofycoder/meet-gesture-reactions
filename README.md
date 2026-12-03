@@ -8,13 +8,17 @@ A Chrome extension for Google Meet. Hold a hand gesture in front of your camera 
 Gesture detection runs on your computer with Google's MediaPipe gesture model, which is bundled in the
 extension. No API key, no server, nothing uploaded.
 
+**Can't turn on developer mode (for example on an office laptop)?** Use the bookmark version instead:
+open **[geekofycoder.github.io/meet-gesture-reactions](https://geekofycoder.github.io/meet-gesture-reactions/)** and drag
+the button to your bookmarks bar. See [Bookmark version](#bookmark-version) below.
+
 <img src="docs/popup.png" alt="The extension's popup: an on/off switch, Send Meet reaction and Animate my video switches, and the gesture table" width="340">
 
 ## Install (about a minute)
 
 The extension isn't in the Chrome Web Store, so you add it from a zip:
 
-1. Download **`meet-gesture-reactions-v0.1.0.zip`** from the
+1. Download **`meet-gesture-reactions-v0.2.0.zip`** from the
    [latest release](https://github.com/geekofycoder/meet-gesture-reactions/releases/latest).
 2. Unzip it. You get a folder called `meet-gesture-reactions`. Keep it somewhere permanent, like Documents:
    Chrome loads the extension from this folder every time it starts.
@@ -60,6 +64,31 @@ A single raised open palm does nothing here, because Meet has its own raise-hand
 The toolbar popup has three switches: on/off, **Send Meet reaction**, and **Animate my video**. It also shows
 whether the Meet tab is connected, whether the camera is on, and the last gesture seen.
 
+## Bookmark version
+
+For computers where extensions or developer mode are blocked. It's the same detection and animations,
+started from a bookmark instead of installed.
+
+1. Open [geekofycoder.github.io/meet-gesture-reactions](https://geekofycoder.github.io/meet-gesture-reactions/) and
+   drag the **Gesture Reactions** button to your bookmarks bar (once).
+2. In each meeting, click the bookmark. A small panel appears at the top left of Meet, with the same switches
+   as the extension's popup.
+3. Turn your camera off and on once with Meet's camera button. The bookmark starts after Meet has already
+   opened the camera, so this lets it see the camera.
+4. Hold a gesture for half a second.
+
+Differences from the extension:
+
+- Click the bookmark again after every page reload or new meeting.
+- The code and the 22 MB model load from GitHub Pages (the browser caches them after the first time), so the
+  office network has to allow `geekofycoder.github.io`. Detection still runs on your computer.
+- The code runs inside Meet's own page, so only MediaPipe's statistics address (`odml.pa.googleapis.com`) is
+  blocked, rather than all network access as in the extension.
+- Settings are saved in the browser's storage for meet.google.com.
+
+If IT disabled developer mode on purpose, check with them before using the bookmark: it runs this code inside
+Meet, the same as an extension would.
+
 ## How it works
 
 ```
@@ -73,7 +102,7 @@ camera ─▶ page/camera.js (runs inside Meet's page)
 
 - `page/camera.js` wraps the browser's camera call (`getUserMedia`) before Meet's code loads. Meet then gets
   the extension's copy of your camera track. Frames pass straight through unless an animation is playing.
-- `content/content.js` runs the model in the extension's isolated world. Meet's security policy blocks the
+- `content/core.js` runs the model (in the extension's isolated world, or in Meet's page for the bookmarklet). Meet's security policy blocks the
   way MediaPipe normally loads itself, so the extension loads MediaPipe's WebAssembly directly.
 - `content/meet.js` finds Meet's reaction buttons by their emoji (`aria-label="👍"`), which doesn't change
   with Meet's language. If the reaction bar is closed, it opens it, clicks, and closes it again.
@@ -116,20 +145,27 @@ camera ─▶ page/camera.js (runs inside Meet's page)
 |---|---|
 | `manifest.json` | Extension manifest (Manifest V3) |
 | `page/camera.js` | Camera wrapper and animations; runs inside Meet's page |
-| `content/content.js` | Loads the model, runs detection, sends reactions, on-page notices |
+| `content/core.js` | Loads the model, runs detection, sends reactions, on-page notices (shared with the bookmarklet) |
+| `content/content.js` | Extension only: network block, Chrome settings, popup status |
 | `content/gestures.js` | Gesture rules, the half-second hold and the repeat limits |
 | `content/meet.js` | Finds and clicks Meet's reaction buttons |
 | `shared/gestures.js` | The gesture table, shared by the popup and the content scripts |
 | `popup/` | The toolbar popup |
 | `vendor/` | MediaPipe 1.2.3 (Apache 2.0) and the gesture model (about 22 MB) |
+| `index.html` | The bookmarklet install page (served by GitHub Pages) |
+| `bookmarklet/main.js` | Bookmarklet only: the in-Meet panel, settings, start-up |
+| `bookmarklet/gesture-reactions.js` | The bundle the bookmark loads (built, don't edit) |
+| `scripts/build-bookmarklet.sh` | Rebuilds the bookmarklet bundle |
 | `scripts/package.sh` | Builds the release zip in `dist/` |
 | `scripts/update-vendor.sh` | Re-downloads MediaPipe and the model |
 
 ## Making a release
 
 1. Raise `version` in `manifest.json`.
-2. Run `scripts/package.sh`. It writes `dist/meet-gesture-reactions-v<version>.zip`.
-3. Create a GitHub release tagged `v<version>` and attach that zip.
+2. Run `scripts/build-bookmarklet.sh` and commit the rebuilt bundle. GitHub Pages serves it from `main`, so
+   bookmark users get it within about 10 minutes of the push.
+3. Run `scripts/package.sh`. It writes `dist/meet-gesture-reactions-v<version>.zip`.
+4. Create a GitHub release tagged `v<version>` and attach that zip.
 
 ## License
 
