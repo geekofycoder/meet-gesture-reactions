@@ -18,7 +18,7 @@ var GestureReactionsBookmarklet = (() => {
       return false;
     }
     if (window.__gestureReactionsCamera) {
-      alert("The Gesture Reactions extension is already running in this tab, so the bookmark isn't needed.");
+      alert("The Gesture Reactions extension is already running in this tab, so the bookmark isn't needed. To use the bookmark instead, turn the extension off in chrome://extensions and reload Meet.");
       return false;
     }
     // The bookmark runs this file from a blob: address (see index.html), so it passes the site's address along.
