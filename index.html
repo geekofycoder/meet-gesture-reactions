@@ -85,6 +85,9 @@
 
     table { width: 100%; border-collapse: collapse; font-size: 0.97rem; }
     th { text-align: left; font-size: 0.8rem; font-weight: 600; color: var(--muted); padding: 0 10px 6px; }
+    tr.group th { padding-top: 20px; }
+    tr.group:first-child th { padding-top: 0; }
+    .note { margin: 12px 0 0; color: var(--muted); font-size: 0.95rem; }
     td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; }
     td.e { width: 2.2em; font-size: 1.2rem; line-height: 1.3; }
     td.m { white-space: nowrap; font-size: 1.2rem; line-height: 1.3; }
@@ -124,16 +127,16 @@
 
     <h2>Each meeting</h2>
     <ol class="steps">
-      <li><strong>Open your Meet call</strong> and click the <strong>Gesture Reactions</strong> bookmark. A small panel appears at the top left of Meet.</li>
+      <li><strong>Open your Meet call</strong> and click the <strong>Gesture Reactions</strong> bookmark. A small panel appears at the top left of Meet. Drag its title bar to put it wherever suits you; it remembers the spot.</li>
       <li><strong>Turn your camera off and on once</strong> with Meet's camera button. The panel reminds you until it can see the camera.</li>
-      <li><strong>Hold a gesture for half a second.</strong> The animation plays in your video and the reaction goes out in Meet. Lower your hand before repeating it.</li>
+      <li><strong>Hold a gesture.</strong> Reactions need half a second: the animation plays in your video and the reaction goes out in Meet. Meet controls need a full second. Lower your hand (or stop smiling) before repeating one.</li>
     </ol>
 
     <h2>Gestures</h2>
     <table>
-      <thead><tr><th colspan="2">Gesture</th><th>Sends in Meet</th></tr></thead>
       <tbody id="gestures"></tbody>
     </table>
+    <p class="note">Meet controls can be turned off on their own with the panel's <strong>Meet controls</strong> switch. Every mic change shows a note at the top of Meet, so it's never silent.</p>
 
     <details>
       <summary>Can't drag the button?</summary>
@@ -150,7 +153,7 @@
     <h2>Good to know</h2>
     <ul class="notes">
       <li>The bookmark works until the page reloads, so click it again in each new meeting.</li>
-      <li>The first time, it downloads Google's MediaPipe gesture model (about 22 MB) from this site. After that the browser keeps a copy.</li>
+      <li>The first time, it downloads Google's MediaPipe gesture and face models (about 27 MB) from this site. After that the browser keeps a copy.</li>
       <li>Detection runs on your computer. No video or images are uploaded, and MediaPipe's usage statistics are blocked.</li>
       <li>The panel's switches turn it off, or turn off just the Meet reaction or just the animation.</li>
       <li>On a Mac, macOS has its own gesture reactions (Control Center → Video Effects → Reactions). Turn one of them off to avoid two animations.</li>
@@ -200,13 +203,25 @@
     });
 
     const rows = document.getElementById("gestures");
-    for (const g of GESTURE_REACTIONS.gestures) {
-      const tr = document.createElement("tr");
-      const e = Object.assign(document.createElement("td"), { className: "e", textContent: g.emoji });
-      const n = Object.assign(document.createElement("td"), { textContent: g.name });
-      const m = Object.assign(document.createElement("td"), { className: g.meet ? "m" : "m none", textContent: g.meet || "Animation only" });
-      tr.append(e, n, m);
-      rows.append(tr);
+    const groups = [
+      ["Reactions · hold ½ second", "Sends in Meet", "reaction"],
+      ["Meet controls · hold 1 second", "Does", "control"],
+    ];
+    for (const [title, column, kind] of groups) {
+      const head = document.createElement("tr");
+      head.className = "group";
+      head.append(Object.assign(document.createElement("th"), { colSpan: 2, scope: "col", textContent: title }),
+                  Object.assign(document.createElement("th"), { scope: "col", textContent: column }));
+      rows.append(head);
+      for (const g of GESTURE_REACTIONS.gestures.filter((x) => x.kind === kind)) {
+        const tr = document.createElement("tr");
+        const e = Object.assign(document.createElement("td"), { className: "e", textContent: g.emoji });
+        const n = Object.assign(document.createElement("td"), { textContent: g.name });
+        const text = kind === "control" ? g.label : g.meet || "Animation only";
+        const m = Object.assign(document.createElement("td"), { className: kind === "reaction" && g.meet ? "m" : "m none", textContent: text });
+        tr.append(e, n, m);
+        rows.append(tr);
+      }
     }
   </script>
 </body>

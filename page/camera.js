@@ -239,7 +239,7 @@
     thumbs_up: (x, y) => { pop("👍", x, y); rise(["👍"], 7, x, 0.5); },
     thumbs_down: (x) => { drop("👎", x); },
     victory: (x, y) => { pop("✌️", x, y); confetti(70); },
-    hands_up: (x, y) => { confetti(130); pop("🙌", x, Math.min(y, 0.5)); },
+    laugh: (x, y) => { pop("😂", x, y + 0.05); rise(["😂", "🤣", "😂"], 10, x, 0.6); },
     heart_hands: (x, y) => { pop("🫶", x, y); rise(HEARTS, 18, 0.5, 0.95); },
     ok: (x, y) => { pop("👌", x, y); sparkle(x, y, 9); },
     rock: (x, y) => { pop("🤟", x, y); burst("👏", x, y, 9); },

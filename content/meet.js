@@ -118,5 +118,66 @@ var MeetReactions = (() => {
     return { ok: true };
   }
 
-  return { send, inCall };
+  // ---------- controls: microphone and raise hand ----------
+  // Matched by Meet's data-is-muted attribute, then by label (several languages), then by icon name. When several
+  // buttons match, the lowest on screen wins: that's the control bar, not a device picker or a menu.
+
+  const MIC_TOGGLE_LABEL = /(turn (on|off)|activar|desactivar|ativar|desativar|activer|désactiver|einschalten|ausschalten).*micro/i;
+  const MIC_ICONS = new Set(["mic", "mic_off", "mic_none"]);
+  const HAND_RAISE_LABEL = /raise hand|levantar la mano|levantar a mão|lever la main|hand heben|alza la mano/i;
+  const HAND_LOWER_LABEL = /lower hand|bajar la mano|baixar a mão|baisser la main|hand senken|abbassa la mano/i;
+  const HAND_ICONS = new Set(["back_hand", "front_hand", "pan_tool"]);
+
+  const lowest = (list) => list.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] || null;
+  const labelOf = (el) => el.getAttribute("aria-label") || el.getAttribute("data-tooltip") || "";
+
+  function findMicButton() {
+    const buttons = Array.from(allButtons()).filter(visible);
+    const flagged = buttons.filter((el) => el.hasAttribute("data-is-muted") && /micro|mic/i.test(labelOf(el) + " " + iconNames(el).join(" ")));
+    if (flagged.length) return lowest(flagged);
+    return lowest(buttons.filter((el) => MIC_TOGGLE_LABEL.test(labelOf(el)) || iconNames(el).some((n) => MIC_ICONS.has(n))));
+  }
+
+  // true = muted, false = live, null = can't tell.
+  function micMuted(button) {
+    const flag = button.getAttribute("data-is-muted");
+    if (flag === "true" || flag === "false") return flag === "true";
+    const label = labelOf(button);
+    if (/turn on|activar|ativar|activer|einschalten/i.test(label)) return true;
+    if (/turn off|desactivar|desativar|désactiver|ausschalten/i.test(label)) return false;
+    const icons = iconNames(button);
+    if (icons.includes("mic_off")) return true;
+    if (icons.includes("mic")) return false;
+    return null;
+  }
+
+  // Resolves to { ok, muted } where muted is the state after the press (null if unknown).
+  async function toggleMic() {
+    const button = findMicButton();
+    if (!button) return { ok: false };
+    const before = micMuted(button);
+    press(button);
+    const changed = await waitFor(() => {
+      const now = findMicButton();
+      const state = now && micMuted(now);
+      return before !== null && state !== null && state !== before ? { muted: state } : null;
+    }, 800);
+    return { ok: true, muted: changed ? changed.muted : before === null ? null : !before };
+  }
+
+  function findHandButton() {
+    return lowest(Array.from(allButtons()).filter((el) => visible(el) &&
+      (HAND_RAISE_LABEL.test(labelOf(el)) || HAND_LOWER_LABEL.test(labelOf(el)) || iconNames(el).some((n) => HAND_ICONS.has(n)))));
+  }
+
+  // Only ever raises. Meet can also raise your hand by itself when it sees one, so a toggle could lower it again.
+  async function raiseHand() {
+    const button = findHandButton();
+    if (!button) return { ok: false };
+    if (button.getAttribute("aria-pressed") === "true" || HAND_LOWER_LABEL.test(labelOf(button))) return { ok: true, already: true };
+    press(button);
+    return { ok: true, already: false };
+  }
+
+  return { send, inCall, toggleMic, raiseHand };
 })();

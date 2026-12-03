@@ -3,39 +3,47 @@
 
 const { defaults, gestures } = GESTURE_REACTIONS;
 const $ = (id) => document.getElementById(id);
-const switches = { enabled: $("enabled"), sendReactions: $("sendReactions"), animate: $("animate") };
+const switches = { enabled: $("enabled"), sendReactions: $("sendReactions"), animate: $("animate"), controls: $("controls") };
 const rows = new Map();
 
+// Two groups: reactions (held half a second) and Meet controls (held a second).
 function renderGestures() {
-  for (const g of gestures) {
-    const tr = document.createElement("tr");
-    const name = document.createElement("td");
-    const wrap = document.createElement("span");
-    wrap.className = "g";
-    const emoji = document.createElement("span");
-    emoji.className = "emoji";
-    emoji.textContent = g.emoji;
-    emoji.setAttribute("aria-hidden", "true");
-    wrap.append(emoji, document.createTextNode(g.name));
-    if (g.beta) {
-      const beta = document.createElement("span");
-      beta.className = "beta";
-      beta.textContent = "beta";
-      wrap.append(beta);
+  const groups = [
+    ["Reactions · hold ½ second", "Sends in Meet", gestures.filter((g) => g.kind === "reaction")],
+    ["Meet controls · hold 1 second", "Does", gestures.filter((g) => g.kind === "control")],
+  ];
+  for (const [title, column, list] of groups) {
+    const head = document.createElement("tr");
+    head.className = "group";
+    head.append(
+      Object.assign(document.createElement("th"), { scope: "col", textContent: title }),
+      Object.assign(document.createElement("th"), { scope: "col", textContent: column }),
+    );
+    $("gesture-rows").append(head);
+    for (const g of list) {
+      const tr = document.createElement("tr");
+      const name = document.createElement("td");
+      const wrap = document.createElement("span");
+      wrap.className = "g";
+      const emoji = Object.assign(document.createElement("span"), { className: "emoji", textContent: g.emoji });
+      emoji.setAttribute("aria-hidden", "true");
+      wrap.append(emoji, document.createTextNode(g.name));
+      name.append(wrap);
+      const result = document.createElement("td");
+      if (g.kind === "control") {
+        result.className = "none";
+        result.textContent = g.label;
+      } else if (g.meet) {
+        result.className = "meet";
+        result.textContent = g.meet;
+      } else {
+        result.className = "none";
+        result.textContent = "Animation only";
+      }
+      tr.append(name, result);
+      $("gesture-rows").append(tr);
+      rows.set(g.id, tr);
     }
-    name.append(wrap);
-
-    const meet = document.createElement("td");
-    if (g.meet) {
-      meet.className = "meet";
-      meet.textContent = g.meet;
-    } else {
-      meet.className = "none";
-      meet.textContent = "Animation only";
-    }
-    tr.append(name, meet);
-    $("gesture-rows").append(tr);
-    rows.set(g.id, tr);
   }
 }
 
@@ -49,6 +57,7 @@ function syncDisabled() {
   const on = switches.enabled.checked;
   switches.sendReactions.disabled = !on;
   switches.animate.disabled = !on;
+  switches.controls.disabled = !on;
   $("options").setAttribute("aria-disabled", String(!on));
 }
 

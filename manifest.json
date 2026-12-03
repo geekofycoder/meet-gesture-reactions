@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Gesture Reactions for Meet",
-  "version": "0.2.0",
-  "description": "Hold a hand gesture on camera to send the matching Google Meet reaction and animate your video. Detection runs on your computer.",
+  "version": "0.3.0",
+  "description": "Hold a hand gesture or smile on camera to send Meet reactions, mute with a fist, or raise your hand. Runs on your computer.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage"

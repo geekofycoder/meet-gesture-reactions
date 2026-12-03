@@ -12,6 +12,7 @@ var GestureReactionsBookmarklet = (() => {
   "use strict";
   const SETTINGS_KEY = "gesture-reactions:settings";
   const OPEN_KEY = "gesture-reactions:panel-open";
+  const POSITION_KEY = "gesture-reactions:panel-position";
   let base = "";
   let panel = null;
 
@@ -120,7 +121,7 @@ var GestureReactionsBookmarklet = (() => {
 
     const statusText = el("span", { class: "status-text", text: "Starting…" });
     const status = el("span", { class: "status", "aria-live": "polite" }, [el("span", { class: "dot", "aria-hidden": "true" }), statusText]);
-    const head = el("button", { class: "head", type: "button", "aria-expanded": "true", title: "Show or hide Gesture Reactions" }, [
+    const head = el("button", { class: "head", type: "button", "aria-expanded": "true", title: "Drag to move. Click to show or hide." }, [
       el("span", { class: "logo" }, [logo()]),
       el("span", { class: "titles" }, [el("span", { class: "title", text: "Gesture Reactions" }), status]),
       el("span", { class: "chevron", "aria-hidden": "true" }),
@@ -132,12 +133,13 @@ var GestureReactionsBookmarklet = (() => {
       ["enabled", "On", ""],
       ["sendReactions", "Send Meet reaction", "Clicks the matching emoji in Meet"],
       ["animate", "Animate my video", "Everyone in the call sees it"],
+      ["controls", "Meet controls", "Fist mutes or unmutes, raised hand raises it"],
     ].map(([key, label, sub]) => {
       const input = el("input", { type: "checkbox", class: "switch", role: "switch", checked: !!settings[key] });
       switches[key] = input;
       input.addEventListener("change", () => {
         settings[key] = input.checked;
-        write(SETTINGS_KEY, { enabled: settings.enabled, sendReactions: settings.sendReactions, animate: settings.animate });
+        write(SETTINGS_KEY, { enabled: settings.enabled, sendReactions: settings.sendReactions, animate: settings.animate, controls: settings.controls });
         core.update({ [key]: input.checked });
         sync();
         refresh();
@@ -146,23 +148,25 @@ var GestureReactionsBookmarklet = (() => {
       return el("label", { class: "row" }, [text, input]);
     });
 
-    const legend = el("ul", { class: "legend", "aria-label": "Gestures and what they send" },
-      GESTURE_REACTIONS.gestures.map((g) =>
-        el("li", { title: g.name }, [
-          el("span", { class: "g", text: g.emoji }),
-          el("span", { class: "arrow", text: "→", "aria-hidden": "true" }),
-          el("span", { class: g.meet ? "m" : "m none", text: g.meet || "✨" }),
-          el("span", { class: "sr", text: `${g.name}: ${g.meet ? "sends " + g.meet : "animation only"}` }),
-        ]),
-      ));
+    const legendItem = (g) =>
+      el("li", { title: g.name }, [
+        el("span", { class: "g", text: g.emoji }),
+        el("span", { class: "arrow", text: "→", "aria-hidden": "true" }),
+        el("span", { class: g.kind === "control" ? "m text" : g.meet ? "m" : "m none", text: g.kind === "control" ? g.label : g.meet || "✨" }),
+        el("span", { class: "sr", text: `${g.name}: ${g.kind === "control" ? g.label : g.meet ? "sends " + g.meet : "animation only"}` }),
+      ]);
+    const legend = el("ul", { class: "legend", "aria-label": "Reactions" }, GESTURE_REACTIONS.gestures.filter((g) => g.kind === "reaction").map(legendItem));
+    const controlsLegend = el("ul", { class: "legend wide", "aria-label": "Meet controls" }, GESTURE_REACTIONS.gestures.filter((g) => g.kind === "control").map(legendItem));
 
     const help = el("a", { class: "help", href: base, target: "_blank", rel: "noopener", text: "Help" });
     const body = el("div", { class: "body" }, [
       hint,
       el("div", { class: "rows" }, rows),
-      el("p", { class: "label", text: "Hold for half a second" }),
+      el("p", { class: "label", text: "Reactions · hold ½ second" }),
       legend,
-      el("p", { class: "foot" }, [el("span", { text: "Runs on this computer." }), help]),
+      el("p", { class: "label", text: "Meet controls · hold 1 second" }),
+      controlsLegend,
+      el("p", { class: "foot" }, [el("span", { text: "Drag the title bar to move this panel." }), help]),
     ]);
     const card = el("section", { class: "panel", "aria-label": "Gesture Reactions" }, [head, body]);
     root.append(style, card);
@@ -172,13 +176,73 @@ var GestureReactionsBookmarklet = (() => {
       card.classList.toggle("closed", !open);
       head.setAttribute("aria-expanded", String(open));
       write(OPEN_KEY, open);
+      keepInView();
     }
-    head.addEventListener("click", () => setOpen(card.classList.contains("closed")));
+
+    // ---- moving the panel: drag the title bar (or use the arrow keys on it). The spot is remembered. ----
+    const MARGIN = 8;
+    function place(x, y, save = false) {
+      const maxX = Math.max(MARGIN, window.innerWidth - card.offsetWidth - MARGIN);
+      const maxY = Math.max(MARGIN, window.innerHeight - card.offsetHeight - MARGIN);
+      const left = Math.round(Math.min(Math.max(x, MARGIN), maxX));
+      const top = Math.round(Math.min(Math.max(y, MARGIN), maxY));
+      card.style.left = left + "px";
+      card.style.top = top + "px";
+      if (save) write(POSITION_KEY, { x: left, y: top });
+    }
+    // offsetLeft/offsetTop are the panel's layout position, unaffected by its entrance animation.
+    function keepInView() {
+      place(card.offsetLeft, card.offsetTop);
+    }
+
+    let drag = null;
+    let dragged = false; // a press that moved the panel isn't also a click
+    head.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      drag = { id: e.pointerId, dx: e.clientX - card.offsetLeft, dy: e.clientY - card.offsetTop, x0: e.clientX, y0: e.clientY };
+      dragged = false;
+    });
+    head.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!dragged) {
+        if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return; // still a click
+        dragged = true;
+        head.setPointerCapture(e.pointerId);
+        card.classList.add("dragging");
+      }
+      place(e.clientX - drag.dx, e.clientY - drag.dy);
+    });
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      card.classList.remove("dragging");
+      if (dragged) place(card.offsetLeft, card.offsetTop, true);
+    };
+    head.addEventListener("pointerup", endDrag);
+    head.addEventListener("pointercancel", endDrag);
+    head.addEventListener("click", (e) => {
+      if (dragged) { dragged = false; e.preventDefault(); return; }
+      setOpen(card.classList.contains("closed"));
+    });
+    head.addEventListener("keydown", (e) => {
+      const step = e.shiftKey ? 60 : 16;
+      const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (!move) return;
+      e.preventDefault();
+      place(card.offsetLeft + move[0], card.offsetTop + move[1], true);
+    });
+    window.addEventListener("resize", keepInView);
+    // The panel grows when a hint appears or it's expanded; pull it back into view if that pushes it off-screen.
+    new ResizeObserver(() => keepInView()).observe(card);
+
     setOpen(read(OPEN_KEY, true));
+    const saved = read(POSITION_KEY, null);
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) place(saved.x, saved.y);
 
     function sync() {
       switches.sendReactions.disabled = !settings.enabled;
       switches.animate.disabled = !settings.enabled;
+      switches.controls.disabled = !settings.enabled;
     }
 
     function setStatus(state, text, hintText = "", kind = "info") {
@@ -194,7 +258,7 @@ var GestureReactionsBookmarklet = (() => {
       if (!settings.enabled) return setStatus("idle", "Off");
       if (st.model === "error") return setStatus("error", "Model didn't load", `${st.modelError} Reload the page to try again.`, "error");
       if (!st.cameraOn) return setStatus("warn", "Waiting for your camera", "Turn your camera on in Meet. If it's already on, turn it off and on once.", "warn");
-      if (st.model !== "ready") return setStatus("busy", "Loading gesture model…", "The first time takes a few seconds (about 22 MB).");
+      if (st.model !== "ready") return setStatus("busy", "Loading gesture model…", "The first time takes a few seconds (about 27 MB).");
       const last = st.last && GESTURE_REACTIONS.gestures.find((g) => g.id === st.last.id);
       const ago = last ? Math.max(1, Math.round((Date.now() - st.last.at) / 1000)) : 0;
       const text = last ? `Watching · last ${last.emoji} ${ago < 60 ? ago + " s" : Math.round(ago / 60) + " min"} ago` : "Watching for gestures";
@@ -227,7 +291,9 @@ var GestureReactionsBookmarklet = (() => {
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     .head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%;
-      padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+      padding: 10px 12px; border-radius: 12px; cursor: grab; touch-action: none; user-select: none; }
+    .panel.dragging { box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4); }
+    .panel.dragging .head { cursor: grabbing; }
     .head:hover { background: var(--surface-2); }
     .head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .logo { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #5b45d6; }
@@ -275,6 +341,8 @@ var GestureReactionsBookmarklet = (() => {
     .legend li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: var(--surface-2); font-size: 15px; line-height: 1.2; }
     .arrow { color: var(--muted); font-size: 11px; }
     .m.none { opacity: 0.8; }
+    .legend.wide { grid-template-columns: 1fr; }
+    .m.text { font-size: 12px; color: var(--ink); }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .foot { display: flex; justify-content: space-between; margin: 12px 0 0; color: var(--muted); font-size: 11.5px; }
     .help { color: var(--accent); text-underline-offset: 2px; }
@@ -287,36 +355,46 @@ var GestureReactionsBookmarklet = (() => {
 })();
 if (!GestureReactionsBookmarklet.claim()) return;
 // ---- shared/gestures.js
-// The gesture list, shared by the popup and the Meet content scripts so they never disagree.
-// `meet` is the emoji clicked in Meet's reaction bar; null means the gesture only animates your video.
-// Meet's default bar is 💖 👍 🎉 👏 😂 😮 😢 🤔 👎, so every `meet` value must be one of those.
+// The gesture list, shared by the popup, the bookmarklet panel and the detection code so they never disagree.
+//
+// kind "reaction": `meet` is the emoji clicked in Meet's reaction bar (null = animation only). Meet's default
+//   bar is 💖 👍 🎉 👏 😂 😮 😢 🤔 👎, so every `meet` value must be one of those.
+// kind "control": `action` is the Meet button it presses ("mic" or "hand"); `label` describes it for people.
+// holdMs: how long the pose must be held (default 500). repeatMs: how soon it may fire again (default 3000).
 var GESTURE_REACTIONS = Object.freeze({
-  defaults: Object.freeze({ enabled: true, sendReactions: true, animate: true }),
+  defaults: Object.freeze({ enabled: true, sendReactions: true, animate: true, controls: true }),
   gestures: Object.freeze([
-    { id: "thumbs_up", emoji: "👍", name: "Thumbs up", meet: "👍" },
-    { id: "thumbs_down", emoji: "👎", name: "Thumbs down", meet: "👎" },
-    { id: "victory", emoji: "✌️", name: "Victory", meet: "🎉" },
-    { id: "hands_up", emoji: "🙌", name: "Both hands up", meet: "🎉" },
-    { id: "heart_hands", emoji: "🫶", name: "Heart hands", meet: "💖" },
-    { id: "ok", emoji: "👌", name: "Perfect", meet: null },
-    { id: "rock", emoji: "🤟", name: "Rock on", meet: "👏" },
+    { id: "thumbs_up", kind: "reaction", emoji: "👍", name: "Thumbs up", meet: "👍" },
+    { id: "thumbs_down", kind: "reaction", emoji: "👎", name: "Thumbs down", meet: "👎" },
+    { id: "victory", kind: "reaction", emoji: "✌️", name: "Victory", meet: "🎉" },
+    { id: "heart_hands", kind: "reaction", emoji: "🫶", name: "Heart hands", meet: "💖" },
+    { id: "ok", kind: "reaction", emoji: "👌", name: "Perfect", meet: null },
+    { id: "rock", kind: "reaction", emoji: "🤟", name: "Rock on", meet: "👏" },
+    { id: "laugh", kind: "reaction", emoji: "😁", name: "Big smile, teeth showing", meet: "😂", holdMs: 800, repeatMs: 10000 },
+    { id: "fist", kind: "control", emoji: "✊", name: "Fist at face height", action: "mic", label: "Mute / unmute", holdMs: 1000 },
+    { id: "raise_hand", kind: "control", emoji: "✋", name: "Raised open hand", action: "hand", label: "Raise hand", holdMs: 1000 },
   ]),
 });
 // ---- content/gestures.js
-// Turns MediaPipe's hand results into the gesture ids in shared/gestures.js, and decides when a gesture
+// Turns MediaPipe's hand and face results into the gesture ids in shared/gestures.js, and decides when a gesture
 // fires. Pure logic: no DOM, no Meet, no camera.
 //
-// MediaPipe recognises Thumb_Up, Thumb_Down, Victory, ILoveYou (🤟, used here as "rock on"), Open_Palm,
-// Closed_Fist and Pointing_Up on its own. "Perfect" (👌), heart hands and both hands up are worked out here
-// from the 21 landmarks of each hand: 0 is the wrist, 4 the thumb tip, 8 the index tip, 12 the middle tip,
-// 16 the ring tip, 20 the pinky tip, and 5, 9, 13, 17 the knuckles.
+// Hands: MediaPipe recognises Thumb_Up, Thumb_Down, Victory, ILoveYou (🤟, used here as "rock on"), Open_Palm,
+// Closed_Fist and Pointing_Up on its own. "Perfect" (👌) and heart hands are worked out here from the 21
+// landmarks of each hand: 0 is the wrist, 4 the thumb tip, 8 the index tip, 12 the middle tip, 16 the ring tip,
+// 20 the pinky tip, and 5, 9, 13, 17 the knuckles.
+//
+// Face: MediaPipe's face model scores expressions ("blendshapes") from 0 to 1. A laugh is a wide smile with the
+// upper lip raised, which is when teeth show. A closed-mouth smile, or a mouth open from talking, doesn't count.
 var GestureLogic = (() => {
   const CANNED = { Thumb_Up: "thumbs_up", Thumb_Down: "thumbs_down", Victory: "victory", ILoveYou: "rock" };
   const MIN_SCORE = 0.6;
-  const HOLD_MS = 500;     // a pose must be held this long before it fires
-  const GRACE_MS = 250;    // a brief flicker of another result doesn't restart the hold
-  const REPEAT_MS = 3000;  // the same gesture can't fire again sooner than this
-  const GAP_MS = 1500;     // any two gestures are at least this far apart
+  const DEFAULT_HOLD_MS = 500;   // a pose must be held this long before it fires (per gesture: holdMs)
+  const DEFAULT_REPEAT_MS = 3000; // the same gesture can't fire again sooner than this (per gesture: repeatMs)
+  const GRACE_MS = 250;          // a brief flicker of another result doesn't restart the hold
+  const GAP_MS = 1500;           // any two gestures are at least this far apart
+  const SMILE_MIN = 0.6;         // mouthSmileLeft/Right
+  const TEETH_MIN = 0.3;         // mouthUpperUpLeft/Right: the upper lip lifts off the teeth
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   // Landmarks are fractions of the image's width and height. Scale x by the aspect ratio so distances are true.
@@ -340,6 +418,17 @@ var GestureLogic = (() => {
     return dist(a[4], b[4]) < 0.7 * s && dist(a[8], b[8]) < 0.7 * s && indexAboveThumbs;
   }
 
+  // ✊ A fist only counts when it's raised to face height, as in a deliberate gesture. A fist resting on the desk,
+  // around a mug or under the chin while listening is lower, and toggling the microphone by accident is bad.
+  function fistRaised(h, face) {
+    return face ? h.center.y < face.bottom : h.center.y < 0.6;
+  }
+
+  // ✋ A raised hand is an open palm at eye level or higher.
+  function palmRaised(h, face) {
+    return face ? h.center.y < face.centerY : h.center.y < 0.45;
+  }
+
   function hands(result, aspect) {
     return (result.landmarks || []).map((lm, i) => {
       const top = result.gestures?.[i]?.[0];
@@ -347,32 +436,65 @@ var GestureLogic = (() => {
     });
   }
 
-  // The pose being shown in one frame, or null. x and y are where to play the animation (fractions of the frame).
-  function classify(result, aspect) {
+  // The hand pose shown in one frame, or null. x and y are where to play the animation (fractions of the frame).
+  // face is faceBox() of the same moment, or null; it's used to tell a raised hand from a resting one.
+  function classify(result, aspect, face = null) {
     const hs = hands(result, aspect);
     if (hs.length >= 2) {
       const [a, b] = hs;
-      const mid = { x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 };
-      if (isHeartHands(a.p, b.p)) return { id: "heart_hands", ...mid };
-      const raised = (h) => h.gesture === "Open_Palm" && h.score >= 0.5 && h.center.y < 0.45;
-      if (raised(a) && raised(b)) return { id: "hands_up", ...mid };
+      if (isHeartHands(a.p, b.p)) return { id: "heart_hands", x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 };
     }
     let best = null;
+    const consider = (id, h) => { if (!best || h.score > best.score) best = { id, score: h.score, ...h.center }; };
     for (const h of hs) {
-      const id = CANNED[h.gesture];
-      if (id && h.score >= MIN_SCORE && (!best || h.score > best.score)) best = { id, score: h.score, ...h.center };
+      if (h.score < MIN_SCORE) continue;
+      if (CANNED[h.gesture]) consider(CANNED[h.gesture], h);
+      else if (h.gesture === "Closed_Fist" && fistRaised(h, face)) consider("fist", h);
+      else if (h.gesture === "Open_Palm" && palmRaised(h, face)) consider("raise_hand", h);
     }
     if (best) return { id: best.id, x: best.x, y: best.y };
     for (const h of hs) if (isOk(h.p)) return { id: "ok", ...h.center };
     return null;
   }
 
+  // The face's bounds as fractions of the frame, or null when no face is found.
+  function faceBox(faceResult) {
+    const lm = faceResult?.faceLandmarks?.[0];
+    if (!lm || !lm.length) return null;
+    let top = 1, bottom = 0, left = 1, right = 0;
+    for (const p of lm) {
+      if (p.y < top) top = p.y;
+      if (p.y > bottom) bottom = p.y;
+      if (p.x < left) left = p.x;
+      if (p.x > right) right = p.x;
+    }
+    return { top, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2, height: bottom - top };
+  }
+
+  // 😁 A wide smile with the upper lip raised (teeth showing), or null.
+  function classifyFace(faceResult) {
+    const shapes = faceResult?.faceBlendshapes?.[0]?.categories;
+    const box = faceBox(faceResult);
+    if (!shapes || !box) return null;
+    const score = Object.fromEntries(shapes.map((c) => [c.categoryName, c.score]));
+    const smile = ((score.mouthSmileLeft || 0) + (score.mouthSmileRight || 0)) / 2;
+    const teeth = ((score.mouthUpperUpLeft || 0) + (score.mouthUpperUpRight || 0)) / 2;
+    return smile >= SMILE_MIN && teeth >= TEETH_MIN ? { id: "laugh", x: box.centerX, y: box.centerY } : null;
+  }
+
   // Decides when a pose has been held long enough to fire, and keeps one gesture from firing repeatedly.
+  // gestures: the table from shared/gestures.js, for each gesture's holdMs and repeatMs.
   class Trigger {
-    constructor() { this.lastFired = new Map(); this.lastAny = -Infinity; this.reset(); }
+    constructor(gestures = []) {
+      this.rules = new Map(gestures.map((g) => [g.id, g]));
+      this.lastFired = new Map();
+      this.lastAny = -Infinity;
+      this.reset();
+    }
+
     reset() { this.id = null; this.since = 0; this.seen = 0; this.done = false; }
 
-    // Call once per detection frame with classify()'s result. Returns the pose to fire now, or null.
+    // Call once per detection frame with the frame's pose. Returns the pose to fire now, or null.
     pose(candidate, now) {
       const id = candidate?.id ?? null;
       if (id !== this.id) {
@@ -385,21 +507,23 @@ var GestureLogic = (() => {
       }
       if (!id) return null;
       this.seen = now;
-      if (this.done || now - this.since < HOLD_MS) return null;
+      const holdMs = this.rules.get(id)?.holdMs ?? DEFAULT_HOLD_MS;
+      if (this.done || now - this.since < holdMs) return null;
       if (!this.allow(id, now)) return null;
-      this.done = true; // fires once per hold; lower the hand to use it again
+      this.done = true; // fires once per hold; lower the hand (or stop smiling) to use it again
       return candidate;
     }
 
     allow(id, now) {
-      if (now - this.lastAny < GAP_MS || now - (this.lastFired.get(id) ?? -Infinity) < REPEAT_MS) return false;
+      const repeatMs = this.rules.get(id)?.repeatMs ?? DEFAULT_REPEAT_MS;
+      if (now - this.lastAny < GAP_MS || now - (this.lastFired.get(id) ?? -Infinity) < repeatMs) return false;
       this.lastAny = now;
       this.lastFired.set(id, now);
       return true;
     }
   }
 
-  return { classify, Trigger };
+  return { classify, classifyFace, faceBox, Trigger };
 })();
 // ---- content/meet.js
 // Finds and clicks Meet's own reaction buttons.
@@ -522,7 +646,68 @@ var MeetReactions = (() => {
     return { ok: true };
   }
 
-  return { send, inCall };
+  // ---------- controls: microphone and raise hand ----------
+  // Matched by Meet's data-is-muted attribute, then by label (several languages), then by icon name. When several
+  // buttons match, the lowest on screen wins: that's the control bar, not a device picker or a menu.
+
+  const MIC_TOGGLE_LABEL = /(turn (on|off)|activar|desactivar|ativar|desativar|activer|désactiver|einschalten|ausschalten).*micro/i;
+  const MIC_ICONS = new Set(["mic", "mic_off", "mic_none"]);
+  const HAND_RAISE_LABEL = /raise hand|levantar la mano|levantar a mão|lever la main|hand heben|alza la mano/i;
+  const HAND_LOWER_LABEL = /lower hand|bajar la mano|baixar a mão|baisser la main|hand senken|abbassa la mano/i;
+  const HAND_ICONS = new Set(["back_hand", "front_hand", "pan_tool"]);
+
+  const lowest = (list) => list.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] || null;
+  const labelOf = (el) => el.getAttribute("aria-label") || el.getAttribute("data-tooltip") || "";
+
+  function findMicButton() {
+    const buttons = Array.from(allButtons()).filter(visible);
+    const flagged = buttons.filter((el) => el.hasAttribute("data-is-muted") && /micro|mic/i.test(labelOf(el) + " " + iconNames(el).join(" ")));
+    if (flagged.length) return lowest(flagged);
+    return lowest(buttons.filter((el) => MIC_TOGGLE_LABEL.test(labelOf(el)) || iconNames(el).some((n) => MIC_ICONS.has(n))));
+  }
+
+  // true = muted, false = live, null = can't tell.
+  function micMuted(button) {
+    const flag = button.getAttribute("data-is-muted");
+    if (flag === "true" || flag === "false") return flag === "true";
+    const label = labelOf(button);
+    if (/turn on|activar|ativar|activer|einschalten/i.test(label)) return true;
+    if (/turn off|desactivar|desativar|désactiver|ausschalten/i.test(label)) return false;
+    const icons = iconNames(button);
+    if (icons.includes("mic_off")) return true;
+    if (icons.includes("mic")) return false;
+    return null;
+  }
+
+  // Resolves to { ok, muted } where muted is the state after the press (null if unknown).
+  async function toggleMic() {
+    const button = findMicButton();
+    if (!button) return { ok: false };
+    const before = micMuted(button);
+    press(button);
+    const changed = await waitFor(() => {
+      const now = findMicButton();
+      const state = now && micMuted(now);
+      return before !== null && state !== null && state !== before ? { muted: state } : null;
+    }, 800);
+    return { ok: true, muted: changed ? changed.muted : before === null ? null : !before };
+  }
+
+  function findHandButton() {
+    return lowest(Array.from(allButtons()).filter((el) => visible(el) &&
+      (HAND_RAISE_LABEL.test(labelOf(el)) || HAND_LOWER_LABEL.test(labelOf(el)) || iconNames(el).some((n) => HAND_ICONS.has(n)))));
+  }
+
+  // Only ever raises. Meet can also raise your hand by itself when it sees one, so a toggle could lower it again.
+  async function raiseHand() {
+    const button = findHandButton();
+    if (!button) return { ok: false };
+    if (button.getAttribute("aria-pressed") === "true" || HAND_LOWER_LABEL.test(labelOf(button))) return { ok: true, already: true };
+    press(button);
+    return { ok: true, already: false };
+  }
+
+  return { send, inCall, toggleMic, raiseHand };
 })();
 // ---- content/core.js
 // The part of Gesture Reactions shared by the extension and the bookmarklet.
@@ -550,13 +735,18 @@ var GestureReactionsCore = (() => {
     const BY_ID = new Map(GESTURE_REACTIONS.gestures.map((g) => [g.id, g]));
     const settings = { ...GESTURE_REACTIONS.defaults, ...initial };
     const state = { cameraOn: false, model: "idle", modelError: "", last: null, problem: null };
-    const trigger = new GestureLogic.Trigger();
+    const trigger = new GestureLogic.Trigger(GESTURE_REACTIONS.gestures);
     let port = null;
     let recognizer = null;
+    let faceModel = null;    // optional: if it fails to load, hand gestures still work
     let delegate = "GPU";
     let loading = null;
     let factory = null;
+    let visionTasks = null;
     let lastTimestamp = 0;
+    let lastFaceTimestamp = 0;
+    let frameCount = 0;
+    let lastFace = { box: null, laugh: null, at: -Infinity };
     let handsInView = false;
     let toastedReady = false;
 
@@ -630,31 +820,49 @@ var GestureReactionsCore = (() => {
     // MediaPipe normally loads its WebAssembly glue by adding a <script> tag, which Meet's security policy
     // blocks (and which, in the extension, would land in the wrong world). Import the glue here instead,
     // and give MediaPipe an empty loader path so it uses this copy.
-    async function createRecognizer() {
+    async function loadVision() {
       if (!factory) factory = (await importModule(vendorUrl + "mediapipe/vision_wasm_module_internal.js")).default;
-      const { GestureRecognizer } = await importModule(vendorUrl + "mediapipe/vision_bundle.mjs");
+      if (!visionTasks) visionTasks = await importModule(vendorUrl + "mediapipe/vision_bundle.mjs");
+      return visionTasks;
+    }
+
+    // Creates a MediaPipe task, on the GPU if possible, otherwise on the CPU.
+    async function createTask(Task, options, name) {
       const fileset = { wasmLoaderPath: "", wasmBinaryPath: vendorUrl + "mediapipe/vision_wasm_module_internal.wasm" };
-      const options = (d) => ({
-        baseOptions: { modelAssetPath: vendorUrl + "models/gesture_recognizer.task", delegate: d },
+      for (const d of delegate === "GPU" ? ["GPU", "CPU"] : ["CPU"]) {
+        globalThis.ModuleFactory = factory; // MediaPipe clears it after each use
+        try {
+          const task = await Task.createFromOptions(fileset, { ...options, baseOptions: { ...options.baseOptions, delegate: d } });
+          console.info(LOG, `${name} ready (${d}).`);
+          return task;
+        } catch (err) {
+          if (d === "CPU") throw err;
+          console.warn(LOG, `GPU ${name} failed; trying CPU.`, err);
+        }
+      }
+      throw new Error("No delegate worked.");
+    }
+
+    async function createRecognizer() {
+      const { GestureRecognizer, FaceLandmarker } = await loadVision();
+      const hands = await createTask(GestureRecognizer, {
+        baseOptions: { modelAssetPath: vendorUrl + "models/gesture_recognizer.task" },
         runningMode: "VIDEO",
         numHands: 2,
         minHandDetectionConfidence: 0.5, // MediaPipe's defaults; the hold and score checks filter false hands
         minHandPresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
-      });
-      for (const d of delegate === "GPU" ? ["GPU", "CPU"] : ["CPU"]) {
-        globalThis.ModuleFactory = factory; // MediaPipe clears it after each use
-        try {
-          const r = await GestureRecognizer.createFromOptions(fileset, options(d));
-          delegate = d;
-          console.info(LOG, `Gesture model ready (${d}).`);
-          return r;
-        } catch (err) {
-          if (d === "CPU") throw err;
-          console.warn(LOG, "GPU gesture model failed; trying CPU.", err);
-        }
-      }
-      throw new Error("No delegate worked.");
+      }, "Gesture model");
+      // The face model only adds the 😁 smile. If it doesn't load, carry on with hands alone.
+      if (!faceModel) createTask(FaceLandmarker, {
+        baseOptions: { modelAssetPath: vendorUrl + "models/face_landmarker.task" },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: true,
+      }, "Face model")
+        .then((f) => { faceModel = f; })
+        .catch((err) => console.warn(LOG, "The face model didn't load, so the smile gesture is off.", err));
+      return hands;
     }
 
     // ---------- detection ----------
@@ -679,11 +887,29 @@ var GestureReactionsCore = (() => {
           return;
         }
         handsInView = result.landmarks.length > 0;
-        const fired = trigger.pose(GestureLogic.classify(result, bitmap.width / bitmap.height), now);
+        updateFace(bitmap, now);
+        const face = now - lastFace.at < 500 ? lastFace : { box: null, laugh: null };
+        // A hand gesture wins over the smile when both happen at once.
+        const pose = GestureLogic.classify(result, bitmap.width / bitmap.height, face.box) || face.laugh;
+        const fired = trigger.pose(pose, now);
         if (fired) onGesture(fired);
       } finally {
         bitmap.close();
         setTimeout(requestFrame, handsInView ? 0 : IDLE_DELAY_MS);
+      }
+    }
+
+    // The face model runs on every other frame to halve its cost; in between, the last result is reused.
+    function updateFace(bitmap, now) {
+      if (!faceModel || frameCount++ % 2 !== 0) return;
+      try {
+        lastFaceTimestamp = Math.max(lastFaceTimestamp + 1, now);
+        const result = faceModel.detectForVideo(bitmap, lastFaceTimestamp);
+        lastFace = { box: GestureLogic.faceBox(result), laugh: GestureLogic.classifyFace(result), at: now };
+      } catch (err) {
+        console.warn(LOG, "Face detection failed, so the smile gesture is off for this call.", err);
+        faceModel.close();
+        faceModel = null;
       }
     }
 
@@ -694,6 +920,7 @@ var GestureReactionsCore = (() => {
     async function onGesture({ id, x, y }) {
       const gesture = BY_ID.get(id);
       if (!gesture) return;
+      if (gesture.kind === "control") return onControl(gesture);
       state.last = { id, at: Date.now() };
       console.info(LOG, `${gesture.emoji} ${gesture.name}`);
       if (settings.animate) port?.postMessage({ type: "effect", gesture: id, x, y });
@@ -706,6 +933,29 @@ var GestureReactionsCore = (() => {
       state.problem = { text, at: Date.now() };
       console.warn(LOG, text);
       toast(text, true);
+    }
+
+    // ✊ and ✋ press Meet's own buttons. Every press is announced, so a mic change is never silent.
+    async function onControl(gesture) {
+      if (!settings.controls) return;
+      state.last = { id: gesture.id, at: Date.now() };
+      console.info(LOG, `${gesture.emoji} ${gesture.name}`);
+      const result = gesture.action === "mic" ? await MeetReactions.toggleMic() : await MeetReactions.raiseHand();
+      let text;
+      if (gesture.action === "mic") {
+        text = result.ok
+          ? `${gesture.emoji} Your microphone is now ${result.muted === true ? "OFF (muted)" : result.muted === false ? "ON" : "switched"}.`
+          : `Saw ${gesture.emoji}, but couldn't find Meet's microphone button.`;
+      } else {
+        text = result.ok
+          ? (result.already ? `${gesture.emoji} Your hand is already raised.` : `${gesture.emoji} Hand raised.`)
+          : `Saw ${gesture.emoji}, but couldn't find Meet's raise-hand button. It only appears once you've joined.`;
+      }
+      if (!result.ok) {
+        state.problem = { text, at: Date.now() };
+        console.warn(LOG, text);
+      }
+      toast(text, !result.ok);
     }
 
     // ---------- on-page notice ----------
@@ -1005,7 +1255,7 @@ var GestureReactionsCore = (() => {
     thumbs_up: (x, y) => { pop("👍", x, y); rise(["👍"], 7, x, 0.5); },
     thumbs_down: (x) => { drop("👎", x); },
     victory: (x, y) => { pop("✌️", x, y); confetti(70); },
-    hands_up: (x, y) => { confetti(130); pop("🙌", x, Math.min(y, 0.5)); },
+    laugh: (x, y) => { pop("😂", x, y + 0.05); rise(["😂", "🤣", "😂"], 10, x, 0.6); },
     heart_hands: (x, y) => { pop("🫶", x, y); rise(HEARTS, 18, 0.5, 0.95); },
     ok: (x, y) => { pop("👌", x, y); sparkle(x, y, 9); },
     rock: (x, y) => { pop("🤟", x, y); burst("👏", x, y, 9); },
